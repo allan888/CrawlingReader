@@ -1,0 +1,57 @@
+name: Android
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: bash gradlew --no-daemon testDebugUnitTest assembleRelease
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unsigned
+          path: app/build/outputs/apk/release/app-release-unsigned.apk
+          if-no-files-found: error
+  release:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: unsigned
+      - name: Sign and verify
+        env:
+          STORE: ${{ secrets.READER_KEYSTORE }}
+          PASS: ${{ secrets.READER_PASSWORD }}
+        run: |
+          set -eu
+          umask 077
+          key="$RUNNER_TEMP/reader.p12"
+          trap 'rm -f "$key"' EXIT
+          printf %s "$STORE" | base64 -d > "$key"
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          "$signer" sign --ks "$key" --ks-pass env:PASS --ks-key-alias reader --out CrawlingReader.apk app-release-unsigned.apk
+          "$signer" verify --verbose --print-certs CrawlingReader.apk
+          sha256sum CrawlingReader.apk > SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v1.0.$GITHUB_RUN_NUMBER"
+          gh release create "$tag" CrawlingReader.apk SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "CrawlingReader $tag" --generate-notes
