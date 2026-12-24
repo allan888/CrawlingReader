@@ -1,0 +1,23 @@
+# CrawlingReader
+
+适用于 Android 9 及以上的本地文档阅读器。[下载最新签名 APK](https://github.com/allan888/CrawlingReader/releases/latest/download/CrawlingReader.apk)
+
+在首页点「选择文件」，或在文件管理器的「打开方式」里选择 CrawlingReader。部分文件管理器会给 CONF 等文件指定特殊类型，这时可从应用内选择。
+
+- TXT、CONF、LOG、JSON、XML 和其他纯文本支持查找、调整字号和夜间阅读。优先读取 UTF-8 和带 BOM 的 UTF-16，其他文本尝试 GB18030。
+- MD 支持标题、列表、代码块和表格，可切换预览和源码。禁用脚本、外部资源和网页跳转。
+- PDF 支持双指缩放、翻页和点击页码跳转。页面保留原色，暂不支持需要密码的文档。
+- 文本上限 8 MiB，PDF 上限 256 MiB。文档在设备上处理。大文件和复杂 Markdown 可能占用较多内存。
+
+## 更新
+
+启动时每 24 小时最多自动检查一次，也可从首页手动检查。检查仅连接 GitHub Releases。确认下载后，应用验证包名、版本号和签名，再打开系统安装界面。首次安装更新可能需要允许此来源安装应用。
+
+## 构建与发布
+
+使用 JDK 21 和 Android SDK 36。运行 `./gradlew testDebugUnitTest assembleDebug` 构建独立包名的调试版。调试版无法通过正式版签名验证。
+
+推送到 main 或在 Actions 手动运行 Android 工作流时，先执行测试并构建未签名 APK，再由独立任务使用 apksigner 签名并校验，最后发布 v1.0.N、CrawlingReader.apk 和 SHA256SUMS。N 为工作流运行编号，请保留该工作流的编号连续性。
+
+仓库 Secrets 中的 READER_KEYSTORE 为 Base64 编码的 PKCS12 文件，别名 reader，READER_PASSWORD 为密码。请妥善保存原始密钥，切勿提交至 Git。发布证书 SHA-256 指纹为 `78550ebc2fff0a4fc3f1bc23dff88ec74a337c77d5a8f4d77de32eb0f0cdffb0`。
+

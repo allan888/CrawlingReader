@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' version '9.5.3' }
+android {
+    namespace = 'io.github.allan888.reader'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'io.github.allan888.reader'
+        minSdk = 28
+        targetSdk = 36
+        versionCode = (System.getenv('BUILD_NUMBER') ?: '1').toInteger()
+        versionName = "1.0.$versionCode"
+    }
+    buildTypes { debug { applicationIdSuffix = '.debug' } }
+}
+dependencies {
+    implementation 'org.commonmark:commonmark:0.24.0'
+    implementation 'org.commonmark:commonmark-ext-gfm-tables:0.24.0'
+}
+dependencies { implementation 'androidx.core:core:1.16.0'; testImplementation 'junit:junit:4.13.2' }
+android.compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
