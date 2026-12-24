@@ -6,6 +6,25 @@ import java.io.*;
 import java.nio.charset.*;
 
 public class DocumentTest {
+    @Test public void savePreservesEncodingAndLineBreaks() throws Exception {
+        for (String cs : new String[]{"UTF-8","UTF-16","UTF-16LE","GB18030"}) {
+            String prefix = "UTF-16LE".equals(cs) ? "\ufeff" : "";
+            byte[] b = (prefix+"中文\r\n").getBytes(cs);
+            Document.Source src = new Document.Source(b);
+            src.checkOriginal(b);
+            assertEquals("中文\n", src.text);
+            assertArrayEquals((prefix+"中文\r\n修改").getBytes(cs), src.encode(src.text+"修改"));
+        }
+        Document.Source src = new Document.Source("\ufeffabc".getBytes(StandardCharsets.UTF_8));
+        assertArrayEquals("\ufeffxyz".getBytes(StandardCharsets.UTF_8),src.encode("xyz"));
+    }
+    @Test(expected=Document.ReadError.class) public void externalChangesBlockOverwrite() throws Exception {
+        new Document.Source(new byte[]{65}).checkOriginal(new byte[]{66});
+    }
+    @Test public void editEmptyAndMarkdown() throws Exception {
+        Document.Source blank = new Document.Source(new byte[0]);
+        assertEquals("# 标题",Document.decode(blank.encode("# 标题")));
+    }
     @Test public void detectContentWithoutConsumingText() throws Exception {
         for (String sample : new String[]{"", "中文", "# Markdown", "%PD", "%PDF-1.7"}) {
             byte[] b = sample.getBytes(StandardCharsets.UTF_8);

@@ -43,18 +43,62 @@ final class Document {
         return out.toByteArray();
     }
 
-    static String decode(byte[] bytes) throws IOException {
-        ByteBuffer data = ByteBuffer.wrap(bytes);
-        if (bytes.length >= 2 && (data.getShort(0) == -2 || data.getShort(0) == -257))
-            return new String(bytes, StandardCharsets.UTF_16);
-        for (byte b : bytes) if (b == 0) throw new ReadError("文件包含二进制数据或使用了不支持的文本编码");
-        try {
-            String text = StandardCharsets.UTF_8.newDecoder().decode(data).toString();
-            return text.startsWith("\uFEFF") ? text.substring(1) : text;
-        } catch (CharacterCodingException e) {
-            return new String(bytes, Charset.forName("GB18030"));
+    static final int LIMIT = 8 * 1024 * 1024;
+
+    static final class Source {
+        final byte[] original;
+        final String text;
+        final Charset charset;
+        final int bom;
+        final boolean crlf;
+
+        Source(byte[] bytes) throws IOException {
+            original = bytes;
+            Charset cs = StandardCharsets.UTF_8;
+            int prefix = 0;
+            if (bytes.length >= 2 && bytes[0] == -1 && bytes[1] == -2) {
+                cs = StandardCharsets.UTF_16LE;
+                prefix = 2;
+            } else if (bytes.length >= 2 && bytes[0] == -2 && bytes[1] == -1) {
+                cs = StandardCharsets.UTF_16BE;
+                prefix = 2;
+            } else {
+                for (byte b : bytes) if (b == 0) throw new ReadError("文件包含二进制数据或使用了不支持的文本编码");
+                if (bytes.length >= 3 && bytes[0] == -17 && bytes[1] == -69 && bytes[2] == -65) prefix = 3;
+            }
+            String raw;
+            try {
+                raw = cs.newDecoder().decode(ByteBuffer.wrap(bytes, prefix, bytes.length-prefix)).toString();
+            } catch (CharacterCodingException e) {
+                if (prefix != 0) throw new ReadError("文本编码不完整，请检查文件");
+                cs = Charset.forName("GB18030");
+                raw = new String(bytes, cs);
+            }
+            charset = cs;
+            bom = prefix;
+            crlf = raw.contains("\r\n") && !raw.replace("\r\n", "").contains("\n");
+            text = crlf ? raw.replace("\r\n", "\n") : raw;
+        }
+
+        byte[] encode(String value) throws IOException {
+            String raw = crlf ? value.replace("\r\n", "\n").replace("\n", "\r\n") : value;
+            ByteBuffer body = charset.newEncoder().encode(CharBuffer.wrap(raw));
+            if (body.remaining() + bom > LIMIT) throw new ReadError("保存后的文本超过 8 MiB");
+            byte[] result = new byte[body.remaining()+bom];
+            System.arraycopy(original, 0, result, 0, bom);
+            body.get(result, bom, body.remaining());
+            return result;
+        }
+
+        void checkOriginal(byte[] existing) throws IOException {
+            if (!Arrays.equals(original, existing))
+                throw new ReadError("所选文件内容不同或已被修改，请另存为");
+            if (!Arrays.equals(original, encode(text)))
+                throw new ReadError("原始编码无法完整还原，请另存为");
         }
     }
+
+    static String decode(byte[] bytes) throws IOException { return new Source(bytes).text; }
 
     static String markdown(String text) {
         var extensions = Collections.singletonList(TablesExtension.create());

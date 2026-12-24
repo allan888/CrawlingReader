@@ -58,6 +58,15 @@ public class MainActivity extends Activity {
     }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        Uri incoming = getIntent().getData();
+        if (incoming != null && (getPackageName()+".files").equals(incoming.getAuthority())
+                && incoming.getPath() != null && incoming.getPath().startsWith("/defaults/")) {
+            setResult(RESULT_OK);
+            finish();
+            return;
+        }
+        defaults = new Defaults(this);
+        getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
         prefs = getSharedPreferences("reader", MODE_PRIVATE);
         dark = prefs.getBoolean("dark", false);
         zoom = prefs.getInt("zoom", 110);
@@ -65,8 +74,9 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         if (Build.VERSION.SDK_INT >= 30) root.setOnApplyWindowInsetsListener((v, insets) -> {
-            v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
-                insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
+            android.graphics.Insets edges = insets.getInsets(WindowInsets.Type.systemBars()
+                | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+            v.setPadding(edges.left, edges.top, edges.right, edges.bottom);
             return insets;
         });
         setContentView(root);
@@ -87,13 +97,13 @@ public class MainActivity extends Activity {
         root.setBackgroundColor(paper());
         root.setSystemUiVisibility(dark ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         LinearLayout bar = row();
-        if (current != null) button(bar, "‹ 返回", this::home);
+        if (current != null) button(bar, "‹ 返回", () -> leave(true));
         title = label(current == null ? "CrawlingReader" : name, 18);
         title.setSingleLine();
         title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        button(bar, dark ? "日间" : "夜间", () -> {
+        if (editor == null) button(bar, dark ? "日间" : "夜间", () -> {
             dark = !dark;
             prefs.edit().putBoolean("dark", dark).apply();
             if (current == null) home(); else show();
@@ -124,15 +134,23 @@ public class MainActivity extends Activity {
         pick.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14695e));
         pick.setTextColor(Color.WHITE);
         pick.setOnClickListener(v -> startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
-            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*"), 10));
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 10));
         center.addView(pick, dp(210), dp(60));
+        button(center, "设置默认打开", defaults::choose);
         LinearLayout footer = row();
         footer.addView(label("v" + updates.version, 14));
         button(footer, "检查更新", () -> updates.check(true));
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
-        if (request == 10 && result == RESULT_OK && data != null && data.getData() != null) open(data.getData());
+        if (request == Defaults.REQUEST) {
+            if (result == RESULT_OK) defaults.next();
+            return;
+        }
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request == 10) open(data.getData());
+        if (request == SAVE_AS || request == AUTHORIZE) writeDocument(data.getData(), request == SAVE_AS);
     }
     private void open(Uri uri) {
         if (!"content".equals(uri.getScheme())) { toast("请选择本地文档"); return; }
@@ -157,7 +175,7 @@ public class MainActivity extends Activity {
                     catch (RuntimeException ignored) { /* Read the stream even without a type. */ }
                 }
                 final boolean previewMarkdown = markdown;
-                String content = null;
+                Document.Source content = null;
                 int count = 0;
                 InputStream stream = resolver.openInputStream(uri);
                 if (stream == null) throw new Document.ReadError("文件提供程序无响应，请重新选择文件");
@@ -184,15 +202,16 @@ public class MainActivity extends Activity {
                         }
                         count = pdf.getPageCount();
                         if (count == 0) throw new IOException();
-                    } else content = Document.decode(Document.read(in, 8*1024*1024));
+                    } else content = new Document.Source(Document.read(in, Document.LIMIT));
                 }
-                final String value = content;
+                final Document.Source value = content;
                 final int length = count;
                 post(id, () -> {
                     name = filename;
                     page = 0;
                     pages = length;
-                    text = value;
+                    source = value;
+                    text = value == null ? null : value.text;
                     preview = previewMarkdown;
                     show();
                 });
@@ -231,6 +250,7 @@ public class MainActivity extends Activity {
             renderPdf(++generation, page);
             return;
         }
+        button(tools, "编辑", this::edit);
         button(tools, "A−", () -> resize(-10));
         button(tools, "A+", () -> resize(10));
         button(tools, preview ? "源码" : "预览", () -> { preview = !preview; show(); });
@@ -297,7 +317,137 @@ public class MainActivity extends Activity {
             } catch (Exception e) { post(id, () -> toast("页面渲染失败")); }
         });
     }
-    @Override public void onBackPressed() { if (current != null) home(); else super.onBackPressed(); }
+    private Document.Source source;
+    private EditText editor;
+    private Defaults defaults;
+    private boolean saving, exitAfterSave;
+    private static final int SAVE_AS = 11, AUTHORIZE = 12;
+
+    private void edit() {
+        generation++;
+        editor = new EditText(this);
+        header();
+        editor.setGravity(Gravity.TOP | Gravity.START);
+        editor.setTypeface(Typeface.MONOSPACE);
+        editor.setInputType(android.text.InputType.TYPE_CLASS_TEXT |
+                android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        editor.setTextSize(15 * zoom / 100f);
+        editor.setTextColor(ink());
+        editor.setBackgroundColor(paper());
+        editor.setPadding(dp(16), dp(10), dp(16), dp(10));
+        editor.setText(text);
+        editor.setSelection(0);
+        root.addView(editor, new LinearLayout.LayoutParams(-1,0,1));
+        LinearLayout tools = row();
+        button(tools, "阅读", () -> leave(false));
+        button(tools, "另存为", () -> { if (!saving) { exitAfterSave = false; saveAs(); } });
+        button(tools, "保存", () -> save(false));
+        editor.requestFocus();
+    }
+
+    private void leave(boolean exit) {
+        if (saving) { toast("正在保存，请稍候"); return; }
+        if (editor != null && !text.contentEquals(editor.getText())) {
+            new AlertDialog.Builder(this).setTitle("保存修改？")
+                .setMessage(name)
+                .setPositiveButton("保存", (d,w) -> save(exit))
+                .setNegativeButton("放弃修改", (d,w) -> endEdit(exit))
+                .setNeutralButton("继续编辑",null).show();
+        } else endEdit(exit);
+    }
+
+    private void endEdit(boolean exit) {
+        if (editor != null) {
+            getSystemService(android.view.inputmethod.InputMethodManager.class)
+                .hideSoftInputFromWindow(editor.getWindowToken(),0);
+            editor = null;
+        }
+        if (exit) finish(); else show();
+    }
+
+    private void saveAs() {
+        Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+            .addCategory(Intent.CATEGORY_OPENABLE).setType("application/octet-stream")
+            .putExtra(Intent.EXTRA_TITLE, new File(name).getName());
+        startActivityForResult(create, SAVE_AS);
+    }
+
+    private void save(boolean exit) {
+        if (saving) return;
+        exitAfterSave = exit;
+        if (text.contentEquals(editor.getText())) { endEdit(exit); return; }
+        if (checkUriPermission(current, android.os.Process.myPid(), android.os.Process.myUid(), Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            new AlertDialog.Builder(this).setTitle("文件管理器仅提供了读取权限")
+                .setMessage("请在系统文件选择器中重新选择原文件「"+name+"」以授权保存，或将修改另存为副本。")
+                .setPositiveButton("选择原文件", (d,w) -> startActivityForResult(
+                    new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                        .setType("*/*").addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION |
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION), AUTHORIZE))
+                .setNeutralButton("另存为", (d,w) -> saveAs()).setNegativeButton("取消",null).show();
+            return;
+        }
+        writeDocument(current, false);
+    }
+
+    private byte[] readBack(Uri target) throws IOException {
+        try (InputStream in = getContentResolver().openInputStream(target)) {
+            if (in == null) throw new IOException();
+            return Document.read(in, Document.LIMIT);
+        }
+    }
+
+    private void writeDocument(Uri target, boolean copy) {
+        if (saving || editor == null || !"content".equals(target.getScheme())) return;
+        saving = true;
+        editor.setEnabled(false);
+        String draft = editor.getText().toString();
+        int id = generation;
+        String oldName = name;
+        worker.execute(() -> {
+            try {
+                byte[] data = source.encode(draft);
+                String selected = null;
+                try (Cursor c = getContentResolver().query(target,
+                        new String[]{OpenableColumns.DISPLAY_NAME}, null,null,null)) {
+                    if (c != null && c.moveToFirst()) selected = c.getString(0);
+                } catch (RuntimeException ignored) {}
+                if (!copy || target.equals(current)) {
+                    if (!target.equals(current) && !oldName.equals(selected))
+                        throw new Document.ReadError("文件名不同，请重新选择原文件或另存为");
+                    source.checkOriginal(readBack(target));
+                }
+                try (OutputStream out = getContentResolver().openOutputStream(target, "wt")) {
+                    if (out == null) throw new IOException();
+                    out.write(data);
+                }
+                if (!Arrays.equals(data, readBack(target)))
+                    throw new Document.ReadError("无法确认写入结果，请保留修改并另存为");
+                Document.Source updated = new Document.Source(data);
+                String newName = selected == null ? oldName : selected;
+                post(id, () -> {
+                    current = target;
+                    name = newName;
+                    source = updated;
+                    text = updated.text;
+                    saving = false;
+                    toast("已保存 "+name);
+                    endEdit(exitAfterSave);
+                });
+            } catch (Exception e) {
+                String reason = e instanceof Document.ReadError ? e.getMessage()
+                    : "写入失败，请检查权限和存储空间。修改仍在编辑器中。";
+                post(id, () -> {
+                    saving = false;
+                    editor.setEnabled(true);
+                    new AlertDialog.Builder(this).setTitle("未能确认保存").setMessage(reason)
+                        .setPositiveButton("另存为", (d,w) -> saveAs())
+                        .setNegativeButton("继续编辑", null).show();
+                });
+            }
+        });
+    }
+    @Override public void onBackPressed() { leave(true); }
     @Override protected void onDestroy() {
         generation++;
         worker.execute(this::closePdf);
