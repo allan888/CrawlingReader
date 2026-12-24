@@ -16,8 +16,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36' 'build-tools;36.0.0'
       - run: bash gradlew --no-daemon testDebugUnitTest assembleRelease
         env:
           BUILD_NUMBER: ${{ github.run_number }}
@@ -36,8 +36,8 @@ jobs:
       - uses: actions/download-artifact@v7
         with:
           name: unsigned
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'build-tools;36.0.0'
+      - run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
       - name: Sign and verify
         env:
           STORE: ${{ secrets.READER_KEYSTORE }}
