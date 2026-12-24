@@ -146,30 +146,42 @@ public class MainActivity extends Activity {
                 ContentResolver resolver = getContentResolver();
                 String found = uri.getLastPathSegment();
                 try (Cursor c = resolver.query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null,null,null)) {
-                    if (c != null && c.moveToFirst()) found = c.getString(0);
-                }
+                    if (c != null && c.moveToFirst() && c.getColumnCount() > 0 && !c.isNull(0))
+                        found = c.getString(0);
+                } catch (RuntimeException ignored) { /* Metadata is optional. */ }
                 String filename = found == null ? "文档" : found;
                 String lower = filename.toLowerCase(Locale.ROOT);
-                String mime = resolver.getType(uri);
+                boolean markdown = lower.matches(".*\\.(md|mdown|markdown)");
+                if (!markdown) {
+                    try { markdown = "text/markdown".equals(resolver.getType(uri)); }
+                    catch (RuntimeException ignored) { /* Read the stream even without a type. */ }
+                }
+                final boolean previewMarkdown = markdown;
                 String content = null;
                 int count = 0;
-                try (BufferedInputStream in = new BufferedInputStream(resolver.openInputStream(uri))) {
-                    in.mark(8);
-                    byte[] magic = new byte[5];
-                    int n = in.read(magic);
-                    in.reset();
-                    if (lower.endsWith(".pdf") || "application/pdf".equals(mime)
-                            || (n == 5 && new String(magic).equals("%PDF-"))) {
+                InputStream stream = resolver.openInputStream(uri);
+                if (stream == null) throw new Document.ReadError("文件提供程序无响应，请重新选择文件");
+                try (BufferedInputStream in = new BufferedInputStream(stream)) {
+                    if (Document.hasPdfHeader(in) || lower.endsWith(".pdf")) {
                         temp = File.createTempFile("reader", ".pdf", getCacheDir());
                         try (FileOutputStream out = new FileOutputStream(temp)) {
                             byte[] buf = new byte[65536];
-                            int total = 0;
+                            int total = 0, n;
                             while ((n = in.read(buf)) != -1) {
-                                if ((total += n) > 256*1024*1024) throw new IOException();
+                                if ((total += n) > 256*1024*1024) throw new Document.ReadError("PDF 超过 256 MiB，无法打开");
                                 out.write(buf, 0, n);
                             }
                         }
-                        pdf = new PdfRenderer(ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY));
+                        ParcelFileDescriptor fd = ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY);
+                        try {
+                            pdf = new PdfRenderer(fd);
+                        } catch (SecurityException e) {
+                            throw new Document.ReadError("PDF 已加密或受保护，暂不支持打开");
+                        } catch (IOException | IllegalArgumentException e) {
+                            throw new Document.ReadError("PDF 格式无效或文件已损坏");
+                        } finally {
+                            if (pdf == null) fd.close();
+                        }
                         count = pdf.getPageCount();
                         if (count == 0) throw new IOException();
                     } else content = Document.decode(Document.read(in, 8*1024*1024));
@@ -181,11 +193,12 @@ public class MainActivity extends Activity {
                     page = 0;
                     pages = length;
                     text = value;
-                    preview = lower.matches(".*\\.(md|mdown|markdown)") || "text/markdown".equals(mime);
+                    preview = previewMarkdown;
                     show();
                 });
             } catch (Exception e) {
-                post(id, () -> { home(); toast("无法打开，请检查文件权限、格式、大小或 PDF 密码"); });
+                String message = Document.errorMessage(e);
+                post(id, () -> { home(); toast(message); });
             }
         });
     }
