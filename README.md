@@ -2,7 +2,7 @@
 
 适用于 Android 9 及以上的本地文档阅读器。[下载最新签名 APK](https://github.com/allan888/CrawlingReader/releases/latest/download/CrawlingReader.apk)
 
-在首页点「选择文件」，或在文件管理器的「打开方式」里选择 CrawlingReader。部分文件管理器会给 CONF 等文件指定特殊类型，这时可从应用内选择。
+在首页点「选择文件」，或在文件管理器的「打开方式」里选择 CrawlingReader。即使文件管理器传入空的 MIME 类型，只要 content URI 路径保留 .conf、.log、.ini、.md 等受支持的扩展名，系统也可列出 CrawlingReader。若管理器同时隐藏扩展名和类型，请从应用内选择文件。
 
 - TXT、CONF、LOG、JSON、XML 和其他纯文本支持查找、调整字号和夜间阅读。优先读取 UTF-8 和带 BOM 的 UTF-16，其他文本尝试 GB18030。
 - MD 支持标题、列表、代码块和表格，可切换预览和源码。禁用脚本、外部资源和网页跳转。
@@ -20,4 +20,3 @@
 推送到 main 或在 Actions 手动运行 Android 工作流时，先执行测试并构建未签名 APK，再由独立任务使用 apksigner 签名并校验，最后发布 v1.0.N、CrawlingReader.apk 和 SHA256SUMS。N 为工作流运行编号，请保留该工作流的编号连续性。
 
 仓库 Secrets 中的 READER_KEYSTORE 为 Base64 编码的 PKCS12 文件，别名 reader，READER_PASSWORD 为密码。请妥善保存原始密钥，切勿提交至 Git。发布证书 SHA-256 指纹为 `78550ebc2fff0a4fc3f1bc23dff88ec74a337c77d5a8f4d77de32eb0f0cdffb0`。
-
