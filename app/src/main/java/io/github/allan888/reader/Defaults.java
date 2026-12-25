@@ -22,15 +22,16 @@ final class Defaults {
     Defaults(MainActivity activity) { owner = activity; }
 
     void choose() {
-        String[] labels = new String[extensions.length+1];
+        String[] labels = new String[extensions.length+Office.EXT.length+1];
         labels[0] = "依次设置全部类型（系统逐项确认）";
         for (int i=0; i<extensions.length; i++) labels[i+1] = "."+extensions[i];
+        for (int i=0; i<Office.EXT.length; i++) labels[extensions.length+i+1] = "."+Office.EXT[i];
         new AlertDialog.Builder(owner).setTitle("选择类型后，选本应用并点「始终」")
             .setItems(labels, (d, i) -> {
                 pending.clear();
                 if (i == 0) {
                     Set<String> seen = new HashSet<>();
-                    for (int n=0; n<extensions.length; n++)
+                    for (int n=0; n<labels.length-1; n++)
                         if (seen.add(typeFor(n))) pending.add(n);
                 }
                 else pending.add(i-1);
@@ -43,6 +44,7 @@ final class Defaults {
     }
 
     private String typeFor(int index) {
+        if (index >= extensions.length) return Office.MIME[index-extensions.length];
         return index < types.length ? types[index] : "text/plain";
     }
 
@@ -50,7 +52,7 @@ final class Defaults {
         boolean batch = pending.size() > 1;
         while (!pending.isEmpty()) {
             int index = pending.remove();
-            String ext = extensions[index];
+            String ext = index < extensions.length ? extensions[index] : Office.EXT[index-extensions.length];
             String type = typeFor(index);
             try {
                 File dir = new File(owner.getCacheDir(), "defaults");

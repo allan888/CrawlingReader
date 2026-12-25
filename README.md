@@ -7,6 +7,8 @@
 - TXT、CONF、LOG、JSON、XML 和其他纯文本支持查找、调整字号和夜间阅读。优先读取 UTF-8 和带 BOM 的 UTF-16，其他文本尝试 GB18030。
 - MD 支持标题、列表、代码块和表格，可切换预览和源码。禁用脚本、外部资源和网页跳转。
 - PDF 支持双指缩放、翻页和点击页码跳转。页面保留原色，暂不支持需要密码的文档。
+- Word（DOC、DOCX）、PowerPoint（PPT、PPTX）、Excel（XLS、XLSX）支持离线只读预览，可缩放、滚动查看幻灯片、切换工作表。Office 文件上限 48 MiB，Open XML 解压总量上限 128 MiB。暂不支持加密文件。复杂排版、动画、图表和公式结果可能与桌面 Office 有差异。
+- Office 预览使用 [Flyfish File Viewer](https://github.com/flyfish-dev/file-viewer) 3.4.3 和本地 WebView，在应用内提供所需脚本与工作线程，禁用外部网络、文件访问与内容 URI 访问。依赖许可随 APK 保存在 assets/office/THIRD_PARTY_NOTICES.txt。
 - 文本上限 8 MiB，PDF 上限 256 MiB。文档在设备上处理。大文件和复杂 Markdown 可能占用较多内存。
 
 ## 编辑和默认打开
@@ -23,7 +25,7 @@
 
 ## 构建与发布
 
-使用 JDK 21 和 Android SDK 36。运行 `./gradlew testDebugUnitTest assembleDebug` 构建独立包名的调试版。调试版无法通过正式版签名验证。
+使用 JDK 21、Android SDK 36 和 Node.js 22.13+（含 npm）。运行 `./gradlew testDebugUnitTest assembleDebug` 构建独立包名的调试版。Gradle 根据 office/package-lock.json 安装并打包预览组件。调试版无法通过正式版签名验证。
 
 推送到 main 或在 Actions 手动运行 Android 工作流时，先执行测试并构建未签名 APK，再由独立任务使用 apksigner 签名并校验，最后发布 v1.0.N、CrawlingReader.apk 和 SHA256SUMS。N 为工作流运行编号，请保留该工作流的编号连续性。
 

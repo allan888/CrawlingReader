@@ -17,3 +17,21 @@ dependencies {
 }
 dependencies { implementation 'androidx.core:core:1.16.0'; testImplementation 'junit:junit:4.13.2' }
 android.compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
+
+def officeDir = rootProject.file('office')
+def npmExec = System.getProperty('os.name').startsWith('Windows') ? 'npm.cmd' : 'npm'
+def officeDeps = tasks.register('officeDeps', Exec) {
+    workingDir officeDir
+    commandLine npmExec, 'ci', '--ignore-scripts', '--no-audit', '--no-fund'
+    inputs.files(new File(officeDir,'package.json'),new File(officeDir,'package-lock.json'))
+    outputs.dir(new File(officeDir,'node_modules'))
+}
+def officeAssets = tasks.register('officeAssets', Exec) {
+    dependsOn officeDeps
+    workingDir officeDir
+    commandLine 'node', 'node_modules/vite/bin/vite.js', 'build'
+    inputs.files(fileTree(officeDir) { exclude 'node_modules/**' })
+    outputs.dir(layout.buildDirectory.dir('generated/officeAssets'))
+}
+android.sourceSets.main.assets.srcDir('build/generated/officeAssets')
+tasks.named('preBuild').configure { dependsOn officeAssets }

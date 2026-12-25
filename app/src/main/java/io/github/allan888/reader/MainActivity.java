@@ -26,6 +26,7 @@ public class MainActivity extends Activity {
     private int page, pages, generation, zoom;
     private PdfRenderer pdf;
     private File temp;
+    private String officeFormat;
     private Updates updates;
 
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
@@ -117,6 +118,7 @@ public class MainActivity extends Activity {
         generation++;
         worker.execute(this::closePdf);
         current = null;
+        officeFormat = null;
         text = null;
         pages = 0;
         header();
@@ -129,6 +131,7 @@ public class MainActivity extends Activity {
         center.addView(logo, dp(76), dp(76));
         center.addView(label("打开本地文档", 25));
         center.addView(label("TXT  ·  Markdown  ·  PDF  ·  CONF", 15));
+        center.addView(label("Word  ·  PowerPoint  ·  Excel", 15));
         Button pick = new Button(this);
         pick.setText("选择文件");
         pick.setBackgroundTintList(android.content.res.ColorStateList.valueOf(0xff14695e));
@@ -170,11 +173,11 @@ public class MainActivity extends Activity {
                 String filename = found == null ? "文档" : found;
                 String lower = filename.toLowerCase(Locale.ROOT);
                 boolean markdown = lower.matches(".*\\.(md|mdown|markdown)");
-                if (!markdown) {
-                    try { markdown = "text/markdown".equals(resolver.getType(uri)); }
-                    catch (RuntimeException ignored) { /* Read the stream even without a type. */ }
-                }
-                final boolean previewMarkdown = markdown;
+                String mime = null;
+                try { mime = resolver.getType(uri); }
+                catch (RuntimeException ignored) { /* Metadata is optional. */ }
+                final boolean previewMarkdown = markdown || "text/markdown".equals(mime);
+                final String format = Office.format(filename, mime);
                 Document.Source content = null;
                 int count = 0;
                 InputStream stream = resolver.openInputStream(uri);
@@ -202,6 +205,9 @@ public class MainActivity extends Activity {
                         }
                         count = pdf.getPageCount();
                         if (count == 0) throw new IOException();
+                    } else if (format != null) {
+                        temp = File.createTempFile("office", "."+format, getCacheDir());
+                        Office.prepare(in, temp, format);
                     } else content = new Document.Source(Document.read(in, Document.LIMIT));
                 }
                 final Document.Source value = content;
@@ -210,6 +216,7 @@ public class MainActivity extends Activity {
                     name = filename;
                     page = 0;
                     pages = length;
+                    officeFormat = length == 0 ? format : null;
                     source = value;
                     text = value == null ? null : value.text;
                     preview = previewMarkdown;
@@ -227,7 +234,7 @@ public class MainActivity extends Activity {
     void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_LONG).show(); }
 
     private void show() {
-        if (text == null && pages == 0) { header(); return; }
+        if (text == null && pages == 0 && officeFormat == null) { header(); return; }
         header();
         web = new WebView(this);
         web.setBackgroundColor(paper());
@@ -242,6 +249,10 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) { return true; }
         });
         root.addView(web, new LinearLayout.LayoutParams(-1,0,1));
+        if (officeFormat != null) {
+            OfficeView.load(web,temp,officeFormat,dark);
+            return;
+        }
         LinearLayout tools = row();
         if (pages > 0) {
             button(tools, "上一页", () -> { if (page > 0) { page--; show(); } });
