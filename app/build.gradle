@@ -34,4 +34,9 @@ def officeAssets = tasks.register('officeAssets', Exec) {
     outputs.dir(layout.buildDirectory.dir('generated/officeAssets'))
 }
 android.sourceSets.main.assets.srcDir('build/generated/officeAssets')
-tasks.named('preBuild').configure { dependsOn officeAssets }
+def officeTests = tasks.register('officeTests', Exec) {
+    dependsOn officeDeps
+    workingDir officeDir
+    commandLine 'node', '--test', 'model.test.js'
+}
+tasks.named('preBuild').configure { dependsOn officeAssets, officeTests }

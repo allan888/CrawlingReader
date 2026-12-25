@@ -7,7 +7,9 @@
 - TXT、CONF、LOG、JSON、XML 和其他纯文本支持查找、调整字号和夜间阅读。优先读取 UTF-8 和带 BOM 的 UTF-16，其他文本尝试 GB18030。
 - MD 支持标题、列表、代码块和表格，可切换预览和源码。禁用脚本、外部资源和网页跳转。
 - PDF 支持双指缩放、翻页和点击页码跳转。页面保留原色，暂不支持需要密码的文档。
-- Word（DOC、DOCX）、PowerPoint（PPT、PPTX）、Excel（XLS、XLSX）支持离线只读预览，可缩放、滚动查看幻灯片、切换工作表。Office 文件上限 48 MiB，Open XML 解压总量上限 128 MiB。暂不支持加密文件。复杂排版、动画、图表和公式结果可能与桌面 Office 有差异。
+- 打开 Office 文件后点底部「编辑」。DOCX 可修改正文和表格文字、追加段落，PPTX 可按幻灯片修改文字，XLSX 可切换工作表、按地址定位和填写单元格。用等号开头输入公式，英文单引号开头强制保存为文本。公式结果需用表格软件重算。
+- 有写入权限时可保存原文件，也可另存副本。旧版 DOC、PPT、XLS 在本地转换后仅另存为 DOCX、PPTX、XLSX，保留原件。转换可能丢失图片、样式、宏、动画和部分复杂内容，请核对副本。
+- 编辑范围为文字和单元格内容，暂不提供排版、绘图或对象编辑。Office 文件上限 48 MiB，Open XML 解压总量上限 128 MiB。暂不支持加密文件。复杂排版、动画、图表和公式结果可能与桌面 Office 有差异。
 - Office 预览使用 [Flyfish File Viewer](https://github.com/flyfish-dev/file-viewer) 3.4.3 和本地 WebView，在应用内提供所需脚本与工作线程，禁用外部网络、文件访问与内容 URI 访问。依赖许可随 APK 保存在 assets/office/THIRD_PARTY_NOTICES.txt。
 - 文本上限 8 MiB，PDF 上限 256 MiB。文档在设备上处理。大文件和复杂 Markdown 可能占用较多内存。
 

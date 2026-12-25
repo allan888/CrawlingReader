@@ -32,6 +32,10 @@ final class Office {
                 out.write(buf,0,n);
             }
         }
+        validate(file,ext);
+    }
+
+    static void validate(File file,String ext) throws IOException {
         try (DataInputStream header = new DataInputStream(new FileInputStream(file))) {
             if (file.length() < 8) throw new Document.ReadError("Office 文件为空或不完整");
             long signature = header.readLong();

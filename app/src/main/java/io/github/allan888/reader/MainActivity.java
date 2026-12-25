@@ -104,7 +104,7 @@ public class MainActivity extends Activity {
         title.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
-        if (editor == null) button(bar, dark ? "日间" : "夜间", () -> {
+        if (editor == null && !officeEditing) button(bar, dark ? "日间" : "夜间", () -> {
             dark = !dark;
             prefs.edit().putBoolean("dark", dark).apply();
             if (current == null) home(); else show();
@@ -153,6 +153,7 @@ public class MainActivity extends Activity {
         }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
         if (request == 10) open(data.getData());
+        if (request == OFFICE_COPY || request == OFFICE_AUTHORIZE) exportOffice(data.getData(),request==OFFICE_COPY);
         if (request == SAVE_AS || request == AUTHORIZE) writeDocument(data.getData(), request == SAVE_AS);
     }
     private void open(Uri uri) {
@@ -250,7 +251,7 @@ public class MainActivity extends Activity {
         });
         root.addView(web, new LinearLayout.LayoutParams(-1,0,1));
         if (officeFormat != null) {
-            OfficeView.load(web,temp,officeFormat,dark);
+            officeTools();
             return;
         }
         LinearLayout tools = row();
@@ -328,6 +329,103 @@ public class MainActivity extends Activity {
             } catch (Exception e) { post(id, () -> toast("页面渲染失败")); }
         });
     }
+    private boolean officeEditing;
+    private OfficeExport export;
+    private static final int OFFICE_COPY=31, OFFICE_AUTHORIZE=32;
+
+    private String outputFormat() {
+        return officeFormat.endsWith("x") ? officeFormat : officeFormat+"x";
+    }
+    private void officeTools() {
+        OfficeView.load(web,temp,officeFormat,dark,officeEditing);
+        LinearLayout tools=row();
+        boolean legacy=!officeFormat.endsWith("x");
+        if (!officeEditing) {
+            Runnable start=()->{officeEditing=true;show();};
+            button(tools,legacy?"转换并编辑":"编辑",()->{
+                if (!legacy) {start.run();return;}
+                new AlertDialog.Builder(this).setTitle("转换为 "+outputFormat().toUpperCase(Locale.ROOT)+" 副本")
+                    .setMessage("旧格式仅提取正文、幻灯片文字或工作表数据。图片、复杂布局、批注和部分公式可能丢失。原文件不会被覆盖。")
+                    .setPositiveButton("继续",(d,w)->start.run()).setNegativeButton("取消",null).show();
+            });
+        } else {
+            button(tools,"阅读",()->leave(false));
+            button(tools,"另存为",()->officeSave(true,false));
+            if (!legacy) button(tools,"保存",()->officeSave(false,false));
+        }
+    }
+    private void officeSave(boolean copy,boolean exit) {
+        if (saving) return;
+        exitAfterSave=exit;
+        if (copy || !officeFormat.endsWith("x")) {
+            String ext=outputFormat();
+            int i=Arrays.asList(Office.EXT).indexOf(ext);
+            String file=new File(name).getName().replaceFirst("(?i)\\.(docx?|pptx?|xlsx?)$","");
+            startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                .setType(Office.MIME[i]).addCategory(Intent.CATEGORY_OPENABLE)
+                .putExtra(Intent.EXTRA_TITLE,file+"-副本."+ext),OFFICE_COPY);
+        } else if (checkUriPermission(current,android.os.Process.myPid(),android.os.Process.myUid(),
+                Intent.FLAG_GRANT_WRITE_URI_PERMISSION)!=android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            new AlertDialog.Builder(this).setTitle("需要写入权限")
+                .setMessage("请重新选择原文件「"+name+"」授权保存，或另存为副本。")
+                .setPositiveButton("选择原文件",(d,w)->startActivityForResult(new Intent(Intent.ACTION_OPEN_DOCUMENT)
+                    .setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_READ_URI_PERMISSION),OFFICE_AUTHORIZE))
+                .setNeutralButton("另存为",(d,w)->officeSave(true,exit)).setNegativeButton("取消",null).show();
+        } else exportOffice(current,false);
+    }
+
+    private void exportOffice(Uri target,boolean copy) {
+        if (saving || !officeEditing || !"content".equals(target.getScheme())) return;
+        if (copy && target.equals(current)) { toast("请选择新的副本文件"); return; }
+        File staged;
+        String format=outputFormat();
+        try { staged=File.createTempFile("save-","."+format,getCacheDir()); }
+        catch (IOException e) {toast("临时空间不足");return;}
+        saving=true;
+        title.setText("正在保存…");
+        int id=generation;
+        export=new OfficeExport(web,staged,worker,file->worker.execute(()->{
+            try {
+                String selected=null;
+                try (Cursor c=getContentResolver().query(target,new String[]{OpenableColumns.DISPLAY_NAME},null,null,null)) {
+                    if(c!=null && c.moveToFirst()) selected=c.getString(0);
+                } catch (RuntimeException ignored) {}
+                if(!copy && !target.equals(current) && !name.equals(selected))
+                    throw new Document.ReadError("文件名不一致，请重新选择原文件");
+                if(copy && selected!=null && !selected.toLowerCase(Locale.ROOT).endsWith("."+format))
+                    throw new Document.ReadError("请使用 ."+format+" 后缀保存副本");
+                OfficeExport.commit(getContentResolver(),target,temp,file,format,!copy);
+                String savedName=selected==null?(copy?"副本."+format:name):selected;
+                post(id,()->{
+                    export=null;
+                    temp.delete();
+                    temp=file;
+                    current=target;
+                    name=savedName;
+                    officeFormat=format;
+                    saving=false;
+                    toast("已保存 "+name);
+                    endEdit(exitAfterSave);
+                });
+            } catch (Exception e) {
+                file.delete();
+                post(id,()->{
+                    web.evaluateJavascript("window.crResume && window.crResume()",null);
+                    officeError(e instanceof Document.ReadError?e.getMessage():"无法保存。请检查文件权限或另存为。");
+                });
+            }
+        }),this::officeError);
+        export.start();
+    }
+    private void officeError(String reason) {
+        saving=false;
+        export=null;
+        title.setText(name);
+        new AlertDialog.Builder(this).setTitle("未保存").setMessage(reason)
+            .setPositiveButton("继续编辑",null).setNeutralButton("另存为",(d,w)->officeSave(true,exitAfterSave)).show();
+    }
+
     private Document.Source source;
     private EditText editor;
     private Defaults defaults;
@@ -358,6 +456,18 @@ public class MainActivity extends Activity {
 
     private void leave(boolean exit) {
         if (saving) { toast("正在保存，请稍候"); return; }
+        if (officeEditing) {
+            web.evaluateJavascript("!!window.crDirty",dirty->{
+                if (!officeEditing || saving || isDestroyed()) return;
+                if (!"true".equals(dirty)) { endEdit(exit); return; }
+                boolean copy=!officeFormat.endsWith("x");
+                new AlertDialog.Builder(this).setTitle("保存修改？").setMessage(name)
+                    .setPositiveButton(copy?"另存为":"保存",(d,w)->officeSave(copy,exit))
+                    .setNegativeButton("放弃修改",(d,w)->endEdit(exit))
+                    .setNeutralButton("继续编辑",null).show();
+            });
+            return;
+        }
         if (editor != null && !text.contentEquals(editor.getText())) {
             new AlertDialog.Builder(this).setTitle("保存修改？")
                 .setMessage(name)
@@ -368,6 +478,7 @@ public class MainActivity extends Activity {
     }
 
     private void endEdit(boolean exit) {
+        officeEditing=false;
         if (editor != null) {
             getSystemService(android.view.inputmethod.InputMethodManager.class)
                 .hideSoftInputFromWindow(editor.getWindowToken(),0);
@@ -461,6 +572,7 @@ public class MainActivity extends Activity {
     @Override public void onBackPressed() { leave(true); }
     @Override protected void onDestroy() {
         generation++;
+        if (export!=null) export.cancel();
         worker.execute(this::closePdf);
         worker.shutdown();
         if (web != null) { root.removeView(web); web.destroy(); }

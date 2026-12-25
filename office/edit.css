@@ -1,0 +1,19 @@
+.editing{display:flex;flex-direction:column;--paper:#faf9f4;--ink:#163c37;--line:#c5d6cf;--field:#fff;--accent:#14695e;background:var(--paper);color:var(--ink)}
+.editing.dark{--paper:#142321;--ink:#e5eee9;--line:#47635b;--field:#1e322f;--accent:#94dfc9;color-scheme:dark}
+.editing nav,.editing footer{display:flex;align-items:center;gap:6px;justify-content:space-between;padding:6px 10px;border-block:1px solid var(--line);font-size:13px}
+.editing [hidden]{display:none}
+.editing button,.editing select,.editing input,.editing textarea{font:inherit;color:inherit;background:var(--field);border:1px solid var(--line);border-radius:8px;padding:9px;box-sizing:border-box}
+.editing button{color:var(--accent);min-height:38px;font-weight:600}
+.editing nav button{font-size:24px;padding:0 12px}
+.editing button:disabled{opacity:.38}
+.editing select{flex:1;min-width:0}
+.editing main{flex:1;min-height:0;overflow:auto;padding:12px 15px}
+.editing label{display:block;margin-bottom:14px}
+.editing label span,.editing small{display:block;font-size:13px;margin-bottom:5px;opacity:.8}
+.editing textarea{display:block;resize:none;width:100%;line-height:1.5;min-height:46px}
+.editing textarea:focus{outline:2px solid var(--accent)}
+.editing .changed{font-weight:700;color:var(--accent)}
+.editing .changed:after{content:'  • 已修改'}
+.editing dialog{border:0;border-radius:12px;background:var(--field);color:var(--ink)}
+.editing input{display:block;margin-bottom:10px}
+.editing dialog button{margin-right:8px}

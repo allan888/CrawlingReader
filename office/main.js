@@ -10,6 +10,12 @@ async function start() {
   const response = await fetch('/document')
   if (!response.ok) return fail()
   const buffer = await response.arrayBuffer()
+  if (args.has('edit')) {
+    const {edit} = await import('./edit.js')
+    await edit(buffer,ext,args.get('theme'))
+    status.hidden=true
+    return
+  }
   status.hidden = true
   mountViewer(document.querySelector('#viewer'), {
     buffer, filename: 'document.' + ext,
@@ -19,4 +25,7 @@ async function start() {
     }
   }, {onError:fail})
 }
-start().catch(fail)
+start().catch(e=>{
+  fail()
+  if(args.has('edit')) status.textContent='无法编辑此文档。'+String(e.message || '').slice(0,100)
+})

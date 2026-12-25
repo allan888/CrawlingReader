@@ -15,11 +15,11 @@ final class OfficeView extends WebViewClient {
         this.file = file;
     }
 
-    static void load(WebView web, File file, String ext, boolean dark) {
+    static void load(WebView web, File file, String ext, boolean dark, boolean edit) {
         web.setWebViewClient(new OfficeView(web,file));
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setBuiltInZoomControls(false);
-        web.loadUrl("https://"+HOST+"/index.html?format="+ext+"&theme="+(dark?"dark":"light"));
+        web.loadUrl("https://"+HOST+"/index.html?format="+ext+"&theme="+(dark?"dark":"light")+(edit?"&edit=1":""));
     }
 
     @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) { return true; }
