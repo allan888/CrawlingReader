@@ -2,6 +2,8 @@
 
 适用于 Android 9 及以上的本地文档阅读器。[下载最新签名 APK](https://github.com/allan888/CrawlingReader/releases/latest/download/CrawlingReader.apk)
 
+在首页点「新建文件」，选择格式，在系统文件选择器里填写文件名（保留后缀）并选择保存位置。创建后会直接进入编辑页。支持 TXT、Markdown、CONF 等 40 种文本扩展名，以及 DOCX、XLSX 和 PPTX。空白工作簿从 A1 开始，可用「定位单元格」填写其他位置。新演示文稿包含一张带标题和正文文本框的幻灯片。退出编辑时放弃修改仍会保留已创建的空白文件。
+
 在首页点「选择文件」，或在文件管理器的「打开方式」里选择 CrawlingReader。即使文件管理器传入空的 MIME 类型，只要 content URI 路径保留 .conf、.log、.ini、.md 等受支持的扩展名，系统也可列出 CrawlingReader。若管理器同时隐藏扩展名和类型，请从应用内选择文件。
 
 - TXT、CONF、LOG、JSON、XML 和其他纯文本支持查找、调整字号和夜间阅读。优先读取 UTF-8 和带 BOM 的 UTF-16，其他文本尝试 GB18030。

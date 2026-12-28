@@ -2,12 +2,25 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {DOMParser, XMLSerializer} from '@xmldom/xmldom'
 import JSZip from 'jszip'
+import {readFile} from 'node:fs/promises'
 import {openModel,address} from './model.js'
 
 Object.assign(globalThis,{DOMParser,XMLSerializer})
 const ns='http://schemas.openxmlformats.org/'
 const rel=ns+'officeDocument/2006/relationships'
 const bytes=zip=>zip.generateAsync({type:'uint8array'})
+
+for (const ext of ['docx','xlsx','pptx']) {
+  test('create, edit and reopen blank '+ext,async()=>{
+    const template=await readFile(new URL('../app/src/main/assets/templates/blank.'+ext,import.meta.url))
+    const model=await openModel(template,ext)
+    const first=await model.load(0)
+    if (!model.grid) assert.equal(first.items[0].value,'')
+    model.edits[0].set(model.grid?'A1':0,'测试内容')
+    const page=await (await openModel(await model.save(),ext)).load(0)
+    assert.equal(model.grid?page.get('A1'):page.items[0].value,'测试内容')
+  })
+}
 
 test('DOCX edits split runs, adds a paragraph and keeps media',async()=>{
   const zip=new JSZip()

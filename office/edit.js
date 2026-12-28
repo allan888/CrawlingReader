@@ -81,6 +81,7 @@ export async function edit(buffer,format,theme) {
       if (ticket!==token) return
       page=found
       keys=model.grid?[...page.refs]:page.items.map((_,i)=>i)
+      if (model.grid && !keys.length) keys.push('A1')
       for (const k of changes().keys()) if (!keys.includes(k)) keys.push(k)
       start=0
       footer.hidden=false

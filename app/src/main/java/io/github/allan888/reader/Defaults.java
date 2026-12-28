@@ -43,6 +43,12 @@ final class Defaults {
                 .setPositiveButton("知道了",null).show()).show();
     }
 
+    List<String> textExtensions() {
+        List<String> result = new ArrayList<>(Arrays.asList(extensions));
+        result.remove("pdf");
+        return result;
+    }
+
     private String typeFor(int index) {
         if (index >= extensions.length) return Office.MIME[index-extensions.length];
         return index < types.length ? types[index] : "text/plain";

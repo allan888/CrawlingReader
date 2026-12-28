@@ -125,11 +125,14 @@ public class MainActivity extends Activity {
         LinearLayout center = new LinearLayout(this);
         center.setGravity(Gravity.CENTER);
         center.setOrientation(LinearLayout.VERTICAL);
-        root.addView(center, new LinearLayout.LayoutParams(-1, 0, 1));
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(center);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.book);
         center.addView(logo, dp(76), dp(76));
-        center.addView(label("打开本地文档", 25));
+        center.addView(label("本地文档", 25));
         center.addView(label("TXT  ·  Markdown  ·  PDF  ·  CONF", 15));
         center.addView(label("Word  ·  PowerPoint  ·  Excel", 15));
         Button pick = new Button(this);
@@ -140,10 +143,37 @@ public class MainActivity extends Activity {
             .addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_WRITE_URI_PERMISSION), 10));
         center.addView(pick, dp(210), dp(60));
+        button(center, "新建文件", this::chooseNewFile);
         button(center, "设置默认打开", defaults::choose);
         LinearLayout footer = row();
         footer.addView(label("v" + updates.version, 14));
         button(footer, "检查更新", () -> updates.check(true));
+    }
+    private static final int CREATE = 100;
+    private List<String> newFormats() {
+        List<String> formats = defaults.textExtensions();
+        formats.addAll(3, Arrays.asList("docx","xlsx","pptx"));
+        return formats;
+    }
+    private void chooseNewFile() {
+        List<String> formats = newFormats();
+        String[] labels = new String[formats.size()];
+        String[] names = {"纯文本","Markdown","配置文件","Word 文档","Excel 工作簿","PowerPoint 演示文稿"};
+        for (int i=0; i<labels.length; i++)
+            labels[i] = (i<names.length ? names[i]+"   " : "")+"."+formats.get(i);
+        new AlertDialog.Builder(this).setTitle("新建文件").setItems(labels, (d,i)->{
+            String ext = formats.get(i);
+            String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(ext);
+            int office = Arrays.asList(Office.EXT).indexOf(ext);
+            if (office>=0) mime = Office.MIME[office];
+            // Unknown extensions must not be renamed to .txt by DocumentsUI.
+            if (mime==null) mime = "application/x-"+ext;
+            try {
+                startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT)
+                    .addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
+                    .putExtra(Intent.EXTRA_TITLE,"未命名."+ext), CREATE+i);
+            } catch (ActivityNotFoundException e) { toast("无法打开系统文件选择器"); }
+        }).setNegativeButton("取消",null).show();
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -152,14 +182,21 @@ public class MainActivity extends Activity {
             return;
         }
         if (result != RESULT_OK || data == null || data.getData() == null) return;
+        if (request>=CREATE && request-CREATE<newFormats().size()) {
+            open(data.getData(),newFormats().get(request-CREATE));
+            return;
+        }
         if (request == 10) open(data.getData());
         if (request == OFFICE_COPY || request == OFFICE_AUTHORIZE) exportOffice(data.getData(),request==OFFICE_COPY);
         if (request == SAVE_AS || request == AUTHORIZE) writeDocument(data.getData(), request == SAVE_AS);
     }
     private void open(Uri uri) {
+        open(uri,null);
+    }
+    private void open(Uri uri,String createExt) {
         if (!"content".equals(uri.getScheme())) { toast("请选择本地文档"); return; }
         current = uri;
-        name = "正在打开…";
+        name = createExt==null ? "正在打开…" : "正在新建…";
         int id = ++generation;
         header();
         worker.execute(() -> {
@@ -179,6 +216,22 @@ public class MainActivity extends Activity {
                 catch (RuntimeException ignored) { /* Metadata is optional. */ }
                 final boolean previewMarkdown = markdown || "text/markdown".equals(mime);
                 final String format = Office.format(filename, mime);
+                if (createExt!=null) {
+                    if (!lower.endsWith("."+createExt))
+                        throw new Document.ReadError("请保留文件后缀 ."+createExt+"，未写入内容");
+                    if (format!=null) {
+                        try (InputStream check=resolver.openInputStream(uri)) {
+                            if (check==null || check.read()!=-1)
+                                throw new Document.ReadError("无法确认文件为空，请新建其他文件");
+                        }
+                        try (InputStream template=getAssets().open("templates/blank."+createExt);
+                             OutputStream out=resolver.openOutputStream(uri,"wt")) {
+                            if (out==null) throw new IOException();
+                            byte[] bytes=new byte[8192];
+                            for (int n;(n=template.read(bytes))!=-1;) out.write(bytes,0,n);
+                        }
+                    }
+                }
                 Document.Source content = null;
                 int count = 0;
                 InputStream stream = resolver.openInputStream(uri);
@@ -221,6 +274,10 @@ public class MainActivity extends Activity {
                     source = value;
                     text = value == null ? null : value.text;
                     preview = previewMarkdown;
+                    if (createExt!=null) {
+                        if (text!=null) { edit(); return; }
+                        officeEditing=officeFormat!=null;
+                    }
                     show();
                 });
             } catch (Exception e) {
